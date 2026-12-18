@@ -48,13 +48,22 @@ export interface AndroidPackageOptions {
   readonly webManifestUrl: string;
   readonly pwaUrl: string;
   readonly fullScopeUrl?: string;
+  readonly includeSourceCode?: boolean;
   readonly minSdkVersion?: number;
+}
+
+/** Private job handle. The token grants access to signing material. */
+export interface AndroidJob {
+  readonly id: string;
+  readonly accessToken?: string;
 }
 
 /**
  * Polling configuration for CloudAPK packaging jobs.
  */
 export interface AndroidPollOptions {
+  readonly onEnqueued?: (job: AndroidJob) => void | Promise<void>;
+  readonly signal?: AbortSignal;
   readonly intervalMs?: number;
   readonly timeoutMs?: number;
   readonly onProgress?: (attempt: number, status: string, logs?: readonly string[]) => void;

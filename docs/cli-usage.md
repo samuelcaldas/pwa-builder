@@ -89,3 +89,13 @@ jobs:
           name: pwa-store-packages
           path: ./dist/pwa/**/*.zip
 ```
+
+## Android verification
+
+Run `pnpm cli audit https://www.pwabuilder.com` and then
+`pnpm cli package https://www.pwabuilder.com --platform android --out output/run-1`.
+Use a fresh directory for each build. The SDK percentage is the rounded ratio of passed checks to all non-skipped checks, multiplied by 100. Warnings count as evaluated. This is a local metric. PWABuilder provides the separate eligibility flag. Browser installability, domain verification, offline navigation and device launch each require their own test.
+
+CloudAPK defaults to API 24 or newer and includes the project. Keep the full response ZIP, signing files and raw source directory private. The separate `android-source.zip` contains Gradle and application sources selected for rebuilding. Run `bash gradlew assembleDebug` after extracting it with a compatible JDK and Android SDK. Serve the right certificate fingerprint in `/.well-known/assetlinks.json` for the distributed APK. For Play App Signing use the distribution certificate.
+
+Run `pnpm test:e2e` with the JDK, unzip, aapt and apksigner on PATH. Live tests call external services and generate real packages. A valid ZIP and structural SDK checks precede saving. The Android live test independently checks signatures and APK metadata. To resume a job through the SDK, keep the object from `onEnqueued` in private storage and pass it to `sdk.packaging.android.resume(job, options)`. A job token permits download of signing material.

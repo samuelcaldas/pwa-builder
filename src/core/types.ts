@@ -17,6 +17,7 @@ export interface HttpRequest {
   readonly headers?: Record<string, string>;
   readonly body?: BodyInit | unknown;
   readonly signal?: AbortSignal;
+  readonly publicTargets?: readonly string[];
   readonly responseType?: ResponseType;
 }
 

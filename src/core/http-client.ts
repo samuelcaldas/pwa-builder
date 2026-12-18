@@ -1,4 +1,8 @@
-import { NetworkError } from "./errors.js";
+import { lookup } from "node:dns/promises";
+import ipaddr from "ipaddr.js";
+
+import { setTimeout } from "node:timers/promises";
+import { NetworkError, ValidationError } from "./errors.js";
 import type { HttpRequest, HttpResponse, IHttpClient, HttpMethod, ResponseType } from "./types.js";
 
 /**
@@ -13,7 +17,25 @@ export class FetchHttpClient implements IHttpClient {
 
   public async request<T = unknown>(request: HttpRequest): Promise<HttpResponse<T>> {
     const init = this.buildRequestInit(request);
-    const rawResponse = await this.customFetch(request.url, init);
+    const hosts = new Set(request.publicTargets?.map(target => new URL(target).hostname.replace(/^\[|\]$/g, "")));
+    await Promise.all([...hosts].map(async host => {
+      const addresses = await lookup(host, { all: true }).catch(() => {
+        throw new ValidationError("Site unreachable. Domain resolution failed.");
+      });
+      if (!addresses.length || addresses.some(({ address }) => ipaddr.process(address).range() !== "unicast")) {
+        throw new ValidationError("Expected a publicly routable host.");
+      }
+    }));
+    let rawResponse = await this.customFetch(request.url, init);
+    for (let attempt = 0; init.method === "GET" && attempt < 2 &&
+        [429, 502, 503, 504].includes(rawResponse.status); attempt++) {
+      const retryAfter = rawResponse.headers.get("retry-after");
+      const delay = retryAfter ? Number(retryAfter) * 1000 : 500 * 2 ** attempt;
+      if (!Number.isFinite(delay) || delay > 10000) break;
+      await rawResponse.body?.cancel();
+      await setTimeout(delay, undefined, { signal: init.signal ?? undefined });
+      rawResponse = await this.customFetch(request.url, init);
+    }
     await this.assertSuccessStatus(rawResponse, request.url);
     const data = await this.parseResponseBody<T>(rawResponse, request.responseType ?? "json");
     return {
@@ -28,7 +50,7 @@ export class FetchHttpClient implements IHttpClient {
     const headers = new Headers(request.headers);
     const method: HttpMethod = request.method ?? "GET";
     const body = this.prepareRequestBody(request.body);
-    return { method, headers, body, signal: request.signal };
+    return { method, headers, body, redirect: "error", signal: request.signal ?? AbortSignal.timeout(90000) };
   }
 
   private prepareRequestBody(body: unknown): BodyInit | undefined {
@@ -46,6 +68,9 @@ export class FetchHttpClient implements IHttpClient {
       return;
     }
     const responseBody = await this.readErrorBody(response);
+    if (/enqueuePackageJob|getPackageJob|downloadPackageZip|analyses/.test(url)) {
+      throw new NetworkError(response.status, response.statusText, url.split("?")[0]!);
+    }
     throw new NetworkError(response.status, response.statusText, url, responseBody);
   }
 
@@ -58,6 +83,7 @@ export class FetchHttpClient implements IHttpClient {
   }
 
   private async parseResponseBody<T>(response: Response, type: ResponseType): Promise<T> {
+    if (response.status === 204) return null as T;
     if (type === "text") {
       return (await response.text()) as unknown as T;
     }

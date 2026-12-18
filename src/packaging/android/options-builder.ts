@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { AppUrl } from "../../domain/app-url.js";
 import { PackageId } from "../../domain/package-id.js";
 import { ManifestIconCollection } from "../../domain/manifest-icons.js";
@@ -14,7 +15,10 @@ export class AndroidOptionsBuilder {
   ): AndroidPackageOptions {
     const manifest = analysis.webManifest?.manifest ?? {};
     const baseUrl = new AppUrl(analysis.url);
-    const icons = new ManifestIconCollection(analysis.webManifest?.manifest.icons).resolveUrls(baseUrl);
+    const manifestUrl = baseUrl.resolve(analysis.webManifest?.url ?? "/manifest.json");
+    const launch = new URL(overrides?.startUrl ?? manifest.start_url ?? "/", manifestUrl.toString());
+    if (launch.origin !== baseUrl.origin) throw new Error("Cross-origin Android start URL");
+    const icons = new ManifestIconCollection(manifest.icons).resolveUrls(manifestUrl);
     const largest = icons.getLargestSquareIcon(512) ?? icons.getLargestSquareIcon();
     const maskable = icons.getMaskableIcon();
     const appName = overrides?.name ?? this.resolveAppName(manifest);
@@ -37,7 +41,7 @@ export class AndroidOptionsBuilder {
       name: appName,
       launcherName: overrides?.launcherName ?? this.resolveLauncherName(manifest, appName),
       packageId: overrides?.packageId ?? PackageId.fromHostname(baseUrl.hostname).value,
-      startUrl: overrides?.startUrl ?? (manifest.start_url as string ?? "/"),
+      startUrl: launch.pathname + launch.search + launch.hash,
       themeColor,
       themeColorDark,
       navigationColor: overrides?.navigationColor ?? themeColor,
@@ -47,10 +51,11 @@ export class AndroidOptionsBuilder {
       splashScreenFadeOutDuration: overrides?.splashScreenFadeOutDuration ?? 300,
       signingMode,
       signing: this.resolveSigning(signingMode, appName, overrides?.signing),
-      webManifestUrl: analysis.webManifest?.url ?? baseUrl.resolve("/manifest.json").toString(),
+      webManifestUrl: manifestUrl.toString(),
       pwaUrl: analysis.url,
-      fullScopeUrl: baseUrl.resolve("/").toString(),
-      minSdkVersion: overrides?.minSdkVersion ?? 23
+      fullScopeUrl: manifestUrl.resolve(typeof manifest.scope === "string" ? manifest.scope : new URL(".", launch).href).toString(),
+      includeSourceCode: overrides?.includeSourceCode ?? true,
+      minSdkVersion: overrides?.minSdkVersion ?? 24
     };
   }
 
@@ -62,6 +67,8 @@ export class AndroidOptionsBuilder {
 
     return {
       ...options,
+      includeSourceCode: options.includeSourceCode ?? true,
+      minSdkVersion: options.minSdkVersion ?? 24,
       themeColor,
       themeColorDark,
       navigationColor: options.navigationColor ?? themeColor,
@@ -115,16 +122,17 @@ export class AndroidOptionsBuilder {
   }
 
   private static createDefaultSigning(appName: string): AndroidSigningConfig {
+    const password = randomBytes(20).toString("hex");
     const keyAlias = appName.replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "releasekey";
     return {
       file: null,
       alias: keyAlias,
       fullName: appName,
       organization: appName,
-      organizationalUnit: "Defesa Civil",
+      organizationalUnit: appName,
       countryCode: "BR",
-      keyPassword: "signing_password",
-      storePassword: "signing_password"
+      keyPassword: password,
+      storePassword: password
     };
   }
 }

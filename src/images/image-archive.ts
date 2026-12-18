@@ -1,4 +1,4 @@
-import * as fflate from "fflate";
+import { readZip } from "../core/archive.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -11,7 +11,7 @@ export class ImageArchive {
 
   public constructor(zipData: ArrayBuffer | Buffer | Uint8Array) {
     this.buffer = Buffer.isBuffer(zipData) ? zipData : Buffer.from(new Uint8Array(zipData));
-    this.unzipped = fflate.unzipSync(new Uint8Array(this.buffer));
+    this.unzipped = readZip(new Uint8Array(this.buffer));
   }
 
   public toBuffer(): Buffer {
@@ -25,9 +25,10 @@ export class ImageArchive {
   public async extractTo(targetDirectory: string): Promise<readonly string[]> {
     const writtenPaths: string[] = [];
     for (const [relativePath, data] of Object.entries(this.unzipped)) {
+      if (relativePath.endsWith("/")) continue;
       const fullPath = path.join(targetDirectory, relativePath);
       await this.ensureParentDirectory(fullPath);
-      await fs.writeFile(fullPath, Buffer.from(data));
+      await fs.writeFile(fullPath, data, { mode: 0o600, flag: "wx" });
       writtenPaths.push(fullPath);
     }
     return Object.freeze(writtenPaths);

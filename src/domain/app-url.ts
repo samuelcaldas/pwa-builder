@@ -1,3 +1,4 @@
+import ipaddr from "ipaddr.js";
 import { ValidationError } from "../core/errors.js";
 
 /**
@@ -38,6 +39,13 @@ export class AppUrl {
     }
     const parsed = this.attemptParseUrl(trimmed);
     this.assertHttpScheme(parsed);
+    const host = parsed.hostname.replace(/^\[|\]$|\.$/g, "");
+    const internal = ipaddr.isValid(host)
+      ? ipaddr.process(host).range() !== "unicast"
+      : !host.includes(".") || /\.(localhost|local|internal|lan|home)$/i.test(host);
+    if (internal || parsed.username || parsed.password) {
+      throw new ValidationError("Expected a public URL without credentials.", "AppUrl");
+    }
     return parsed;
   }
 
@@ -45,7 +53,7 @@ export class AppUrl {
     try {
       return new URL(value);
     } catch {
-      throw new ValidationError(`Invalid URL format: "${value}".`, "AppUrl");
+      throw new ValidationError("Invalid URL format.", "AppUrl");
     }
   }
 

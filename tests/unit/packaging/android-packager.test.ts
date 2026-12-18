@@ -7,10 +7,18 @@ import type { AndroidPackageOptions } from "../../../src/packaging/android/types
 import type { PwaAnalysisResult } from "../../../src/report/types.js";
 
 describe("AndroidPackager", () => {
-  const fakeZip = fflate.zipSync({
-    "app-release.aab": new Uint8Array([1, 2, 3]),
-    "assetlinks.json": new Uint8Array([4, 5, 6])
-  });
+  function fixture(packageId: string) {
+    const content = fflate.strToU8(packageId);
+    return fflate.zipSync({
+      "app.apk": fflate.zipSync({ "AndroidManifest.xml": content, "classes.dex": content }),
+      "app-release.aab": fflate.zipSync({ "BundleConfig.pb": content, "base/manifest/AndroidManifest.xml": content }),
+      "source/app/build.gradle": fflate.strToU8(`applicationId '${packageId}' hostName: 'example.com'`),
+      "source/app/src/main/AndroidManifest.xml": content,
+      "source/settings.gradle": content,
+      "source/app/src/main/java/LauncherActivity.java": content,
+      "assetlinks.json": fflate.strToU8(JSON.stringify([{ target: { package_name: packageId, sha256_cert_fingerprints: ["test"] } }]))
+    });
+  }
 
   const sampleAnalysis: PwaAnalysisResult = {
     id: "analysis:example:1",
@@ -38,7 +46,7 @@ describe("AndroidPackager", () => {
       status: 200,
       statusText: "OK",
       headers: new Headers(),
-      data: '"job:android:123"'
+      data: JSON.stringify({ id: "job:android:123", accessToken: "unit-token" })
     });
     mockHttp.onGet("https://pwabuilder-cloudapk.azurewebsites.net/getPackageJob?id=job%3Aandroid%3A123", {
       status: 200,
@@ -54,7 +62,7 @@ describe("AndroidPackager", () => {
       status: 200,
       statusText: "OK",
       headers: new Headers({ "content-type": "application/zip" }),
-      data: fakeZip.buffer
+      data: fixture("com.example.app.twa").buffer
     });
 
     const packager = new AndroidPackager(mockHttp);
@@ -80,9 +88,12 @@ describe("AndroidPackager", () => {
     };
 
     const result = await packager.build(options, { intervalMs: 10, timeoutMs: 1000 });
+    expect(mockHttp.getRequestHistory()[2]?.headers?.Authorization).toBe("Bearer unit-token");
     expect(result).toBeDefined();
     expect(result.toBuffer().length).toBeGreaterThan(0);
     expect(result.getFileNames()).toContain("app-release.aab");
+    await packager.resume({ id: "job:android:123", accessToken: "unit-token" }, options);
+    expect(mockHttp.getRequestHistory().filter(request => request.method === "POST")).toHaveLength(1);
   });
 
   it("should build Android package from analysis result", async () => {
@@ -107,7 +118,7 @@ describe("AndroidPackager", () => {
       status: 200,
       statusText: "OK",
       headers: new Headers({ "content-type": "application/zip" }),
-      data: fakeZip.buffer
+      data: fixture("com.example.twa").buffer
     });
 
     const packager = new AndroidPackager(mockHttp);

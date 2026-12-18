@@ -1,8 +1,7 @@
 # pwa-builder-sdk
 
-A production-ready TypeScript SDK and CLI for building native application packages (**Android Google Play / TWA**, **Microsoft Store Windows MSIX**, and **Apple App Store iOS Xcode project**) and generating multi-platform store visual assets using the official `PWABuilder.com` APIs.
+A TypeScript SDK and CLI for building native application packages (**Android Google Play / TWA**, **Microsoft Store Windows MSIX**, and **Apple App Store iOS Xcode project**) and generating multi-platform store visual assets using the official `PWABuilder.com` APIs.
 
-[![CI Tests](https://img.shields.io/badge/tests-49%20passed-brightgreen.svg)]()
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)]()
 [![Node](https://img.shields.io/badge/Node-%3E%3D18.0.0-green.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)]()
@@ -24,7 +23,7 @@ A production-ready TypeScript SDK and CLI for building native application packag
   * **iOS**: Generates Xcode projects with Swift and WebKit wrappers ready for App Store Connect.
 * 🛠️ **Architecture & Standards**:
   * Adheres strictly to **SOLID Principles**, **Object Calisthenics**, and **Clean Code**.
-  * Zero-bloat runtime dependencies (native Node.js 18+ `fetch`, `FormData`, `Blob`).
+  * Native Node.js HTTP requests, ZIP processing with fflate and CRC-32, and address validation with ipaddr.js.
   * 100% deterministic unit testing with `MockHttpClient` for offline TDD.
   * Ready-to-use CLI and GitHub Actions workflows for continuous store artifact deployment.
 

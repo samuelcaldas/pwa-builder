@@ -43,6 +43,7 @@ export interface PwaAnalysisResult {
  * Options for controlling analysis polling behavior.
  */
 export interface AnalysisPollOptions {
+  readonly signal?: AbortSignal;
   readonly intervalMs?: number;
   readonly timeoutMs?: number;
   readonly onProgress?: (attempt: number, status: string) => void;
