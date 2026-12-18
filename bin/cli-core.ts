@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { PwaBuilderSDK } from "../src/client.js";
 import type { IHttpClient } from "../src/core/types.js";
+import type { AndroidPackageOptions } from "../src/packaging/android/types.js";
 import type { StorePlatform } from "../src/images/types.js";
 import { ValidationError } from "../src/core/errors.js";
 
@@ -15,6 +16,9 @@ export interface CliParsedOptions {
   readonly platforms?: readonly StorePlatform[];
   readonly out?: string;
   readonly format?: "markdown" | "json";
+  readonly keystore?: string;
+  readonly keyAlias?: string;
+  readonly packageId?: string;
 }
 
 export function parseCliArgs(argv: string[]): CliParsedOptions {
@@ -29,7 +33,10 @@ export function parseCliArgs(argv: string[]): CliParsedOptions {
       platform: { type: "string", default: "all" },
       platforms: { type: "string", default: "android,windows11,ios" },
       out: { type: "string", default: "./dist/pwa" },
-      format: { type: "string", default: "markdown" }
+      format: { type: "string", default: "markdown" },
+      keystore: { type: "string" },
+      "key-alias": { type: "string" },
+      "package-id": { type: "string" }
     },
     allowPositionals: true
   });
@@ -47,8 +54,33 @@ export function parseCliArgs(argv: string[]): CliParsedOptions {
     platform: values.platform as CliParsedOptions["platform"],
     platforms: platformList,
     out: values.out,
-    format: values.format as "markdown" | "json"
+    format: values.format as "markdown" | "json",
+    keystore: values.keystore,
+    keyAlias: values["key-alias"],
+    packageId: values["package-id"]
   };
+}
+
+/**
+ * Builds Android overrides (existing keystore + package id) from CLI flags.
+ * Passwords are read only from env (PWA_KEYSTORE_PASSWORD, PWA_KEY_PASSWORD)
+ * so they never appear in process listings. Returns undefined without flags.
+ */
+export async function buildAndroidOverrides(
+  options: CliParsedOptions,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<Partial<AndroidPackageOptions> | undefined> {
+  const packageId = options.packageId ? { packageId: options.packageId } : {};
+  if (!options.keystore) {
+    return options.packageId ? packageId : undefined;
+  }
+  const storePassword = env.PWA_KEYSTORE_PASSWORD;
+  const keyPassword = env.PWA_KEY_PASSWORD ?? storePassword;
+  if (!options.keyAlias || !storePassword || !keyPassword) {
+    throw new ValidationError("--keystore requires --key-alias and env PWA_KEYSTORE_PASSWORD (PWA_KEY_PASSWORD optional).", "keystore");
+  }
+  const file = (await fs.readFile(options.keystore)).toString("base64");
+  return { ...packageId, signingMode: "existing", signing: { file, alias: options.keyAlias, storePassword, keyPassword } };
 }
 
 export async function executeCliCommand(options: CliParsedOptions, httpClient?: IHttpClient): Promise<string> {
@@ -128,7 +160,8 @@ async function handlePackageCommand(sdk: PwaBuilderSDK, options: CliParsedOption
     messages.push(`iOS Xcode project saved: ${iosPath}`);
   }
   if (platform === "android" || platform === "all") {
-    const androidArchive = await sdk.packaging.android.buildFromAnalysis(report, undefined, {
+    const overrides = await buildAndroidOverrides(options);
+    const androidArchive = await sdk.packaging.android.buildFromAnalysis(report, overrides, {
       onProgress: (attempt, status) => console.error(JSON.stringify({ stage: "android", attempt, status }))
     });
     await fs.mkdir(baseOut, { recursive: true });
@@ -163,6 +196,7 @@ function getHelpText(): string {
     "  pwabuilder-sdk audit <url> [--format markdown|json]",
     "  pwabuilder-sdk assets <imagePath> [--platforms android,windows11,ios] [--out <dir>]",
     "  pwabuilder-sdk package <url> [--platform android|windows|ios|all] [--out <dir>]",
+    "    Android signing: [--keystore <file> --key-alias <alias>] + env PWA_KEYSTORE_PASSWORD, PWA_KEY_PASSWORD; [--package-id <id>]",
     ""
   ].join("\n");
 }

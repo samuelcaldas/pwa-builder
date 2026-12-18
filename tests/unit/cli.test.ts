@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseCliArgs, executeCliCommand } from "../../bin/cli-core.js";
+import { parseCliArgs, executeCliCommand, buildAndroidOverrides } from "../../bin/cli-core.js";
 import { MockHttpClient } from "../../src/core/http-client.js";
 
 describe("CLI Core Logic", () => {
@@ -52,5 +52,23 @@ describe("CLI Core Logic", () => {
 
     expect(output).toContain("PWABuilder Report Card");
     expect(output).toContain("Store Packaging Ready");
+  });
+
+  it("returns no android overrides without signing flags", async () => {
+    expect(await buildAndroidOverrides(parseCliArgs(["package", "https://example.com"]), {})).toBeUndefined();
+  });
+
+  it("builds existing-signing overrides from keystore flags and env", async () => {
+    const args = parseCliArgs(["package", "https://example.com", "--keystore", "package.json", "--key-alias", "k", "--package-id", "a.b.c"]);
+    const result = await buildAndroidOverrides(args, { PWA_KEYSTORE_PASSWORD: "s" });
+    expect(result?.signingMode).toBe("existing");
+    expect(result?.packageId).toBe("a.b.c");
+    expect(result?.signing).toMatchObject({ alias: "k", storePassword: "s", keyPassword: "s" });
+    expect(typeof result?.signing?.file).toBe("string");
+  });
+
+  it("rejects keystore without alias or password env", async () => {
+    const args = parseCliArgs(["package", "https://example.com", "--keystore", "package.json"]);
+    await expect(buildAndroidOverrides(args, {})).rejects.toThrow(/key-alias/);
   });
 });

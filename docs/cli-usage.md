@@ -45,6 +45,16 @@ npx pwa-builder-sdk package https://example.com \
   --out ./dist/pwa
 ```
 
+**Android signing with an existing keystore** (default is a new key, returned only inside the ZIP):
+
+```bash
+PWA_KEYSTORE_PASSWORD=... PWA_KEY_PASSWORD=... \
+  pnpm cli package https://example.com --platform android --out output/run-1 \
+  --keystore ~/keys/app.keystore --key-alias app [--package-id com.example.app]
+```
+
+Passwords are accepted only via env (`PWA_KEYSTORE_PASSWORD`; `PWA_KEY_PASSWORD` defaults to it), never as arguments, so they do not leak in `ps` or logs. `--out` must be a fresh directory on every run.
+
 ---
 
 ## GitHub Actions CI/CD Workflow Example
